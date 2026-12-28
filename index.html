@@ -16,7 +16,7 @@ if(tab==='Home')h=dashboard(c,r);else h=h.replace('<h2>'+tab,'<h2>'+icon(tabs.in
 if(tab==='Dossier')h+=`<p>Factory equipment: unverified. Owner selections are not factory confirmation.</p>${c.vin?link('https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/'+c.vin+'?format=json','Open official VIN decode') : ''}<label>Owner-reported axle ratio <select id="ratio"><option>Unknown</option><option>3.55</option><option>3.92</option><option>Other</option></select></label><button onclick="update('ratio',$('ratio').value)">Save owner selection</button><p>Example ratios only; applicability not verified.</p><p>Safety-critical specifications</p><button disabled>Wheel torque / brake fitment / jacking points</button><p><small>Locked until authoritative configuration and procedure are verified.</small></p>`;
 if(tab==='Driver Academy')h+=`<input id="topic" placeholder="Fuel, seats, tire warning…"><button onclick="lesson()">Find guide</button><div id="result"></div>`+['Refueling','Seat adjustment','Infotainment','Tire pressure warning','Roadside safety'].map(t=>video(q+' '+t+' official owner guide')).join('');
 if(tab==='Maintenance')h+=`<h3>Find a part</h3><label>Confirm vehicle and engine<br><select style="max-width:100%" id="fit" onchange="parts()"><option value="">Select configuration</option><option value="ram">2026 Ram 1500 · 3.0L gas · except RHO</option></select></label><p><small>This starter catalog covers K&amp;N filters for this configuration only. Confirm fitment before ordering. No VIN is sent.</small></p><form onsubmit="parts();return false"><input id="part" style="max-width:85%" aria-label="Part name or number" placeholder="Part name or number" oninput="parts()"><button>Find parts</button></form><div id="result" aria-live="polite"></div>`;
-if(tab==='Estimate Translator')h+=`<textarea id="estimate" placeholder="Paste advisor recommendation or estimate"></textarea><input id="price" type="number" placeholder="Quoted price in dollars"><button onclick="translateEstimate()">Explain estimate</button><div id="result"></div><small>Local demo supports timing cover and CV axle explanations. No image scanning or AI diagnosis yet.</small>`;
+if(tab==='Estimate Translator')h+=`<p>Use the selected vehicle above. MotorIQ sends its VIN to NHTSA to identify it.</p><label>Repair names only, one per line<textarea id="estimate" placeholder="Replace cabin air filter&#10;Front brake pads and rotors"></textarea></label><label>Quoted total (optional)<input id="price" type="number" placeholder="Dollars"></label><button onclick="translateEstimate()">Explain estimate</button><div id="result" aria-live="polite"></div><small>Search links use vehicle details and repair names. Leave out personal information.</small>`;
 if(tab==='Service Log')h+=`<input id="miles" type="number" min="0" placeholder="Mileage"><input id="job" placeholder="Service completed"><button onclick="log()">Save record</button>${(r.logs||[]).map(l=>`<p>${esc(l.date)} · ${esc(l.miles)} mi · ${esc(l.job)}</p>`).join('')}`;
 if(tab==='Roadside')h+=`<p>Immediate danger? Call emergency services.</p><a href="tel:911">Call 911 (US)</a><p>Move to a safe location if possible. Do not use this app while driving.</p><input id="place" placeholder="City or ZIP (optional)"><button onclick="nearby()">Find local assistance</button><div id="result"></div><p>Location-based search opens Maps; no dispatch or availability confirmation.</p>`;
 if(tab==='Guardian')h+=`<p>Family Connect · SafeTrip · SafeStop</p><label>Emergency contact (local demo)<input id="contact" value="${esc(r.contact||'')}" placeholder="Name or phone"></label><label>Stop check-in threshold (minutes)<input id="stop" type="number" min="5" value="${esc(r.stop||60)}"></label><button onclick="guardianSave()">Save preferences</button><button onclick="$('result').textContent='SIMULATION: Are you okay? No alert has been sent.'">Simulate safety check</button><div id="result"></div><p>Background monitoring, crash detection and emergency messaging are not connected.</p>`;
@@ -42,5 +42,46 @@ if(!model){out.textContent='Select the vehicle configuration first.';return}
 const rows=filters.filter(([name,id,,kind])=>!t||id.toLowerCase().replace(/-/g,'')===t.replace(/[- ]/g,'')||t.split(/\s+/).every(w=>(name+' '+kind+' filters').toLowerCase().split(' ').includes(w)));
 out.innerHTML=rows.length?rows.map(([name,id,path,kind])=>'<section><span class="badge">'+icon(2)+'</span><small>K&amp;N · '+kind+'</small>'+link('https://www.knfilters.com/'+id.toLowerCase()+'-'+path,name+' · '+id)+'</section>').join(''):'<p>No match in this catalog. Clear the field to see all six filters.</p>';
 }
-function translateEstimate(){let t=$('estimate').value.toLowerCase(),p=$('price').value;let msg=/timing.*cover/.test(t)?'The timing cover is like a lid keeping oil inside the engine. A leaking seal does not automatically mean the timing chain is damaged. Ask which cover and how severe the leak is.':/axle|cv joint|half.?shaft/.test(t)?'The axle is a spinning arm carrying power to a wheel. Flexible joints let the wheel move. Ask whether a rubber boot is torn or the joint itself has failed.':'This repair is not in the local explanation library. Request an itemized estimate and technician findings.';$('result').innerHTML='<p>'+msg+'</p><p>Quote: '+(p?'$'+esc(p):'not entered')+'</p>'+link('https://repairpal.com/estimator','Compare repair pricing')+video(current().name+' '+$('estimate').value)+'<p>Diagnosis and price fairness not verified.</p>'}function nearby(){let p=$('place').value;$('result').innerHTML=['towing service','tire repair','auto repair','auto parts store','dealership'].map(t=>link('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(t+' '+(p||'near me')),t)).join('')}function guardianSave(){let c=current(),key=c.vin||c.name;records[key]={...records[key],contact:$('contact').value,stop:$('stop').value};save('miqRecords',records);show()}function copilot(){let t='Vehicle: '+current().name+'; explanation level: '+$('level').value+'; question: '+$('ask').value+'; distinguish verified facts from assumptions.';$('result').innerHTML='<textarea readonly>'+esc(t)+'</textarea>'+link('https://chatgpt.com/','Open ChatGPT and paste question');if(navigator.clipboard)navigator.clipboard.writeText(t).catch(()=>{})}function theme(t){document.body.className=t;save('miqTheme',t);$('welcome').hidden=true}refresh();let th=read('miqTheme',null);if(th)theme(th);else theme('pro');
+
+const repairTopics=[
+ [/cabin (?:air )?filter|pollen filter/i,'Cabin air filter','This filter traps dust and pollen in the ventilation system. Ask to see the old filter.'],
+ [/engine air filter/i,'Engine air filter','This filter keeps debris out of the engine intake. Ask what contamination the technician found.'],
+ [/timing (?:chain )?cover/i,'Timing cover','The cover seals oil inside the engine. Ask where the leak starts and whether the quote covers resealing or replacing the cover.'],
+ [/cv (?:axle|joint)|half.?shaft/i,'CV axle','The axle transfers power to the wheel. Ask whether the rubber boot is torn or the joint itself is worn.'],
+ [/brake pads?|rotors?/i,'Brake pads and rotors','Pads press against the rotors to slow the vehicle. Ask for pad and rotor measurements for each quoted wheel.'],
+ [/water pump/i,'Water pump','The pump circulates coolant. Ask what test identified the pump as the source of the problem.'],
+ [/spark plugs?/i,'Spark plugs','The plugs ignite the fuel mixture. Ask whether this is scheduled maintenance or part of a misfire diagnosis.'],
+ [/oil change/i,'Oil change','The service renews engine lubrication. Confirm the quoted oil specification and filter for this engine.']
+];
+function repairCard(v,vehicle,job){
+ const topic=repairTopics.find(([pattern])=>pattern.test(job));
+ const direct=/^2026 RAM 1500$/i.test([v.ModelYear,v.Make,v.Model].join(' ')) && topic===repairTopics[0] && /^(?:(?:replace|change|renew) (?:the )?)?(?:cabin (?:air )?filter|pollen filter)(?: replacement| change)?[.!]?$/i.test(job);
+ const query=encodeURIComponent(vehicle+' '+job+' repair how to');
+ const resources=direct?
+ link('https://www.youtube.com/watch?v=rsW97oqBNEk','Watch cabin filter replacement')+
+ link('https://vehicleinfo.mopar.com/assets/publications/en-us-ca/2026/Ram/1500/103960_26_DT_OM_EN_USC_DIGITAL_E1_V1.pdf#page=326','Read Mopar instructions · PDF page 326'):
+ '<small>No direct guide on file. Check the model year and engine before using a result.</small>'+
+ link('https://www.youtube.com/results?search_query='+query,'Search repair videos')+
+ link('https://www.google.com/search?q='+query+'%20step%20by%20step%20instructions%20-site%3Ayoutube.com','Search written guides');
+ return '<article><h3>'+esc(job)+'</h3><p>'+(topic?topic[2]:'Ask the advisor which component failed, how it was tested and what the repair includes.')+'</p>'+resources+'</article>';
+}
+async function translateEstimate(){
+ const out=$('result'),vin=current().vin, field=$('estimate'),price=$('price').value;
+ const jobs=field.value.split(/[\n;]+/).map(x=>x.replace(/\$[\d,.]+/g,'').trim()).filter(Boolean);
+ if(!jobs.length || jobs.some(j=>j.length>100||/[A-HJ-NPR-Z0-9]{17}|@|\d{7}/i.test(j))){
+ out.textContent='Enter short repair names only, one per line. Remove contact details and VINs.';return}
+ if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin||'')){out.textContent='Register a VIN or select a registered vehicle first.';return}
+ const token=Symbol();out.request=token;
+ field.oninput=$('price').oninput=()=>{out.request=null;out.textContent=''};
+ out.textContent='Identifying vehicle…';
+ try{
+ const res=await fetch('https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/'+vin+'?format=json',{signal:AbortSignal.timeout(12000)});
+ if(!res.ok)throw Error();
+ const v=(await res.json()).Results[0];
+ if(String(v.ErrorCode)!=='0'||!v.ModelYear||!v.Make||!v.Model)throw Error();
+ const vehicle=[v.ModelYear,v.Make,v.Model,Number(v.DisplacementL)>0?Number(v.DisplacementL).toFixed(1)+'L':'',v.FuelTypePrimary||''].filter(Boolean).join(' ');
+ if(out.request===token)out.innerHTML='<h3>'+esc(vehicle)+'</h3>'+(price?'<p>Quoted total $'+esc(price)+'</p>':'')+jobs.map(j=>repairCard(v,vehicle,j)).join('');
+ }catch{if(out.request===token)out.textContent='Could not confirm this VIN with NHTSA. Check the VIN and connection, then try again.'}
+}
+function nearby(){let p=$('place').value;$('result').innerHTML=['towing service','tire repair','auto repair','auto parts store','dealership'].map(t=>link('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(t+' '+(p||'near me')),t)).join('')}function guardianSave(){let c=current(),key=c.vin||c.name;records[key]={...records[key],contact:$('contact').value,stop:$('stop').value};save('miqRecords',records);show()}function copilot(){let t='Vehicle: '+current().name+'; explanation level: '+$('level').value+'; question: '+$('ask').value+'; distinguish verified facts from assumptions.';$('result').innerHTML='<textarea readonly>'+esc(t)+'</textarea>'+link('https://chatgpt.com/','Open ChatGPT and paste question');if(navigator.clipboard)navigator.clipboard.writeText(t).catch(()=>{})}function theme(t){document.body.className=t;save('miqTheme',t);$('welcome').hidden=true}refresh();let th=read('miqTheme',null);if(th)theme(th);else theme('pro');
 </script></body></html>
